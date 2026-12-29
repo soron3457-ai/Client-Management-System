@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Client Management System</title>
+<meta name="claude:search" content="A client management system, or simple CRM. Add, search, edit and delete clients, track their status, value and follow-up dates. A clean register with folder-style status tabs.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eef0;--card:#fff;--ink:#14333b;--mute:#587079;--line:#c9d6da;--acc:#0f6b78;--on:#fff;--warn:#b3341f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1e23;--card:#162b32;--ink:#e3eef0;--mute:#93abb2;--line:#2b454d;--acc:#5cc3cf;--on:#08252a;--warn:#ff8c78;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1e23;--card:#162b32;--ink:#e3eef0;--mute:#93abb2;--line:#2b454d;--acc:#5cc3cf;--on:#08252a;--warn:#ff8c78;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:24px 16px}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;margin:0}
+h1{font-size:2rem}h2{font-size:1.3rem}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+p{margin:4px 0;color:var(--mute)}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:9px 12px}
+button{cursor:pointer;font-weight:600}.primary{background:var(--acc);color:var(--on);border-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#search{width:100%;margin:18px 0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border-radius:10px 10px 0 0;border-bottom:0;background:transparent}
+nav button[aria-pressed=true]{background:var(--card);color:var(--acc)}
+#list{background:var(--card);border:1px solid var(--line);border-radius:0 8px 8px 8px}
+.row{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);align-items:center;overflow-wrap:anywhere}
+.row:last-child{border:0}.row small{display:block;color:var(--mute)}
+.late{color:var(--warn);font-weight:600}
+.empty{padding:32px 16px;text-align:center}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(460px,94vw);padding:20px}
+dialog::backdrop{background:#0008}
+label{display:block;margin-top:10px;font-size:.9rem;color:var(--mute)}
+label>*{display:block;width:100%;margin-top:4px;color:var(--ink)}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#del{margin-right:auto;color:var(--warn)}
+@media(max-width:620px){.row{grid-template-columns:1fr auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1>Client Management</h1><p id="summary"></p></div>
+<button class="primary" id="add">Add client</button>
+</header>
+<input id="search" type="search" placeholder="Search by name, company, email or phone" aria-label="Search clients">
+<nav id="tabs" aria-label="Filter by status"></nav>
+<div id="list"></div>
+<p id="note">Your clients are saved in this browser only.</p>
+</main>
+<dialog id="dlg">
+<form id="form">
+<h2 id="heading"></h2>
+<label>Name<input name="name" required></label>
+<label>Company<input name="company"></label>
+<label>Email<input name="email" type="email"></label>
+<label>Phone<input name="phone" type="tel"></label>
+<label>Second phone<input name="phone2" type="tel"></label>
+<label>Status<select name="status"><option>Lead</option><option>Active</option><option>Inactive</option></select></label>
+<label>Deal value<input name="value" type="number" min="0" step="any"></label>
+<label>Follow-up date<input name="follow" type="date"></label>
+<label>Notes<textarea name="notes" rows="3"></textarea></label>
+<div class="actions"><button type="button" id="del">Delete client</button><button type="button" id="cancel">Cancel</button><button class="primary">Save client</button></div>
+</form>
+</dialog>
+<script>
+const $=id=>document.getElementById(id),KEY='clients',f=$('form');
+let clients=[],filter='All',editing=null,armed=false;
+try{clients=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const nextNo=()=>Math.max(0,...clients.map(c=>+c.no||0))+1;
+[...clients].reverse().forEach(c=>{if(!c.no)c.no=nextNo()});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function save(){try{localStorage.setItem(KEY,JSON.stringify(clients))}catch(e){$('note').textContent='This browser could not save your changes. They will be lost when you close the page.'}}
+function render(){
+ const q=$('search').value.toLowerCase(),d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ $('tabs').innerHTML=['All','Lead','Active','Inactive'].map(s=>`<button data-s="${s}" aria-pressed="${s===filter}">${s} (${clients.filter(c=>s==='All'||c.status===s).length})</button>`).join('');
+ const total=clients.reduce((a,c)=>a+(+c.value||0),0),due=clients.filter(c=>c.follow&&c.follow<=today).length;
+ $('summary').textContent=`Total deal value: ${total.toLocaleString()}. Follow-ups due: ${due}.`;
+ const shown=clients.filter(c=>(filter==='All'||c.status===filter)&&['#'+c.no,c.name,c.company,c.email,c.phone,c.phone2].join(' ').toLowerCase().includes(q));
+ $('list').innerHTML=shown.map(c=>`<div class="row"><div><strong>${+c.no}. ${esc(c.name)}</strong><small>${esc(c.company)}</small><small>${esc([c.email,c.phone,c.phone2].filter(Boolean).join(', '))}</small></div><div>${esc(c.status)}<small>${c.value?(+c.value).toLocaleString():''}</small></div><div class="${c.follow&&c.follow<=today?'late':''}">${c.follow?'Follow up '+esc(c.follow):''}</div><button data-id="${c.id}">Edit</button></div>`).join('')||`<div class="empty">${clients.length?'No clients match. Try another search or tab.':'No clients yet. Select “Add client” to create your first one.'}</div>`;
+}
+function open(c){
+ editing=c?c.id:null;armed=false;f.reset();
+ if(c)for(const k in c)if(f.elements[k])f.elements[k].value=c[k];
+ $('heading').textContent=c?'Edit client':'Add client';
+ $('del').hidden=!c;$('del').textContent='Delete client';$('dlg').showModal();
+}
+$('add').onclick=()=>open();
+$('cancel').onclick=()=>$('dlg').close();
+$('search').oninput=render;
+$('tabs').onclick=e=>{const s=e.target.dataset.s;if(s){filter=s;render()}};
+$('list').onclick=e=>{const id=e.target.dataset.id;if(id)open(clients.find(c=>c.id===id))};
+f.onsubmit=e=>{e.preventDefault();const c=Object.fromEntries(new FormData(f));c.id=editing||String(Date.now());c.no=editing?clients.find(x=>x.id===editing).no:nextNo();
+ clients=editing?clients.map(x=>x.id===editing?c:x):[c,...clients];save();$('dlg').close();render()};
+$('del').onclick=()=>{if(!armed){armed=true;$('del').textContent='Confirm delete';return}
+ clients=clients.filter(c=>c.id!==editing);save();$('dlg').close();render()};
+render();
+</script>
+</body>
+</html>
